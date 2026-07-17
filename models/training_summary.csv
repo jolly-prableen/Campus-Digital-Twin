@@ -1,0 +1,7 @@
+building_id,meter_type,final_train_mse,final_test_mse,sample_mae,model_path
+GDN,electricity_kwh,0.16949418594462454,0.18096642990907033,0.5127613544464111,models/lstm_GDN_electricity_kwh.pt
+GDN,water_lpm,0.1632611807902473,0.11968248138825098,0.7205207347869873,models/lstm_GDN_water_lpm.pt
+CDMM,electricity_kwh,0.23328464877816857,0.16512805273135503,0.7582746148109436,models/lstm_CDMM_electricity_kwh.pt
+CDMM,water_lpm,0.15969067895369773,0.10786580201238394,1.06011164188385,models/lstm_CDMM_water_lpm.pt
+CBMR,electricity_kwh,0.23393466940656998,0.19679891169071198,1.7385064363479614,models/lstm_CBMR_electricity_kwh.pt
+CBMR,water_lpm,0.1582354006933014,0.11419930768509706,0.4670717716217041,models/lstm_CBMR_water_lpm.pt
