@@ -14,7 +14,7 @@ Output:
 
 import os
 import pandas as pd
-from lstm_common import train_one_building
+from app.ml.lstm_common import train_one_building
 
 BUILDINGS = ["TT", "SMV", "SJT", "PRP", "MB", "GDN", "CDMM", "CBMR"]
 METERS = ["electricity_kwh", "water_lpm"]

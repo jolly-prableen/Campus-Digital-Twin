@@ -1,0 +1,115 @@
+name: Campus Digital Twin CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.11"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Cache pip packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-${{ hashFiles('requirements.txt') }}
+          restore-keys: ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest flake8
+
+      - name: Lint with flake8
+        run: |
+          # Stop the build on syntax errors or undefined names
+          flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=venv,models,data,.git,__pycache__
+          # Warn on everything else (non-blocking)
+          flake8 . --count --max-complexity=10 --max-line-length=127 --statistics --exit-zero --exclude=venv,models,data,.git,__pycache__
+
+      - name: Verify syntax of all Python files
+        run: |
+          python -c "
+          import ast, glob, sys
+          errors = []
+          for f in glob.glob('**/*.py', recursive=True):
+              try:
+                  ast.parse(open(f).read())
+              except SyntaxError as e:
+                  errors.append(f'{f}: {e}')
+          if errors:
+              for e in errors: print(e)
+              sys.exit(1)
+          print('All Python files have valid syntax')
+          "
+
+      - name: Verify imports load correctly
+        run: |
+          python -c "
+          import sys
+          sys.path.insert(0, '.')
+          modules = [
+              'app.config', 'app.ml.whatif', 'app.ml.lstm_common',
+              'app.ml.cost_carbon', 'app.ml.live_anomaly',
+              'app.ml.anomaly_explainer', 'app.data.report_generator',
+              'app.api.student_view', 'app.ml.rl_environment',
+              'app.ml.gnn_model', 'app.api.weather',
+              'app.api.maintenance', 'app.api.export', 'app.api.compare',
+              'app.auth', 'app.cache', 'app.monitoring',
+              'app.scheduler', 'app.retrain', 'app.data.db',
+          ]
+          for m in modules:
+              __import__(m)
+              print(f'  OK: {m}')
+          print('All modules import successfully')
+          "
+
+      - name: Run unit tests
+        env:
+          KMP_DUPLICATE_LIB_OK: "TRUE"
+        run: |
+          pytest tests/ -v --tb=short -x
+
+      - name: Verify model files exist
+        run: |
+          python -c "
+          import os, glob
+          models = glob.glob('models/*.pt') + glob.glob('models/*.npy') + glob.glob('models/*.json') + glob.glob('models/*.pkl')
+          print(f'Found {len(models)} model files:')
+          for m in sorted(models):
+              size = os.path.getsize(m)
+              print(f'  {m} ({size:,} bytes)')
+          assert len(models) >= 25, f'Expected at least 25 model files, found {len(models)}'
+          "
+
+  deploy:
+    needs: lint-and-test
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Generate deployment summary
+        run: |
+          echo "## Deployment Summary" >> $GITHUB_STEP_SUMMARY
+          echo "- **Branch**: ${{ github.ref_name }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Commit**: ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
+          echo "- **Status**: All tests passed" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Ready for deployment" >> $GITHUB_STEP_SUMMARY
+          echo "Run locally: \`uvicorn api:app --reload\`" >> $GITHUB_STEP_SUMMARY

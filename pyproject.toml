@@ -1,0 +1,9 @@
+[project]
+name = "campus-digital-twin"
+version = "1.0.0"
+description = "AI-powered Campus Digital Twin for VIT Vellore"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

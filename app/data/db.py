@@ -14,8 +14,7 @@ import sqlite3
 import pandas as pd
 import os
 
-CSV_PATH = "data/sensor_readings.csv"
-DB_PATH = "data/campus_twin.db"
+from app.config import DB_PATH, CSV_PATH
 
 
 def load_csv_to_sqlite():
@@ -128,6 +127,110 @@ def get_recent_detected_anomalies(limit: int = 20) -> pd.DataFrame:
     df = pd.read_sql(query, conn, params=(limit,), parse_dates=["timestamp", "detected_at"])
     conn.close()
     return df
+
+
+# ---------------------------------------------------------------------
+# Alert history — paginated + filtered queries
+# ---------------------------------------------------------------------
+def get_alert_history(
+    building_id: str = None,
+    meter_type: str = None,
+    start_date: str = None,
+    end_date: str = None,
+    page: int = 1,
+    per_page: int = 50,
+) -> dict:
+    """Paginated alert history with optional filters. Returns dict with
+    summary stats + alerts list."""
+    _ensure_anomalies_table()
+    conn = sqlite3.connect(DB_PATH)
+
+    where_clauses = []
+    params = []
+
+    if building_id:
+        where_clauses.append("building_id = ?")
+        params.append(building_id)
+    if meter_type:
+        where_clauses.append("meter_type = ?")
+        params.append(meter_type)
+    if start_date:
+        where_clauses.append("timestamp >= ?")
+        params.append(start_date)
+    if end_date:
+        where_clauses.append("timestamp <= ?")
+        params.append(end_date)
+
+    where_sql = (" WHERE " + " AND ".join(where_clauses)) if where_clauses else ""
+
+    # Total count
+    count_query = f"SELECT COUNT(*) FROM detected_anomalies{where_sql}"
+    total = conn.execute(count_query, params).fetchone()[0]
+
+    # Summary stats
+    summary_query = f"""
+        SELECT COUNT(*) as total,
+               AVG(confidence) as avg_confidence,
+               building_id as most_affected_building,
+               meter_type as most_affected_meter
+        FROM detected_anomalies{where_sql}
+        GROUP BY building_id, meter_type
+        ORDER BY COUNT(*) DESC
+        LIMIT 1
+    """
+    summary_row = conn.execute(summary_query, params).fetchone()
+    if summary_row and summary_row[0]:
+        summary = {
+            "total_anomalies": total,
+            "avg_confidence": round(summary_row[1], 4) if summary_row[1] else 0,
+            "most_affected_building": summary_row[2],
+            "most_affected_meter": summary_row[3],
+        }
+    else:
+        summary = {
+            "total_anomalies": total,
+            "avg_confidence": 0,
+            "most_affected_building": None,
+            "most_affected_meter": None,
+        }
+
+    # Paginated results
+    offset = (page - 1) * per_page
+    data_query = f"SELECT * FROM detected_anomalies{where_sql} ORDER BY detected_at DESC LIMIT ? OFFSET ?"
+    df = pd.read_sql(data_query, conn, params=params + [per_page, offset], parse_dates=["timestamp", "detected_at"])
+    conn.close()
+
+    return {
+        "total": total,
+        "page": page,
+        "per_page": per_page,
+        "summary": summary,
+        "alerts": df.to_dict(orient="records"),
+    }
+
+
+def get_alert_summary(days: int = 30) -> list:
+    """Anomaly count per building for the last N days."""
+    _ensure_anomalies_table()
+    conn = sqlite3.connect(DB_PATH)
+    query = """
+        SELECT building_id,
+               COUNT(*) as total_anomalies,
+               SUM(CASE WHEN meter_type = 'electricity_kwh' THEN 1 ELSE 0 END) as electricity_anomalies,
+               SUM(CASE WHEN meter_type = 'water_lpm' THEN 1 ELSE 0 END) as water_anomalies,
+               AVG(confidence) as avg_confidence
+        FROM detected_anomalies
+        WHERE detected_at >= datetime('now', ?)
+        GROUP BY building_id
+        ORDER BY total_anomalies DESC
+    """
+    df = pd.read_sql(query, conn, params=(f"-{days} days",))
+    conn.close()
+
+    result = df.to_dict(orient="records")
+    for row in result:
+        row["avg_confidence"] = round(row["avg_confidence"], 4) if row["avg_confidence"] else 0
+    return result
 
 
 def example_query():

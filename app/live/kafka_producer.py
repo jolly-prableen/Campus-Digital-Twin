@@ -100,10 +100,10 @@ def run_direct_fallback_mode(df, args):
     """No Kafka broker available — insert straight into SQLite instead,
     optionally still running live anomaly detection for a full end-to-end
     test without needing Docker/Kafka running."""
-    import load_to_db as db
+    import app.data.db as db
 
     try:
-        from live_anomaly import LiveAnomalyDetector
+        from app.ml.live_anomaly import LiveAnomalyDetector
         detector = LiveAnomalyDetector()
         print("Fallback direct mode: anomaly detection ENABLED (model found).")
     except FileNotFoundError:
