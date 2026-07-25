@@ -14,7 +14,7 @@ import torch
 import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 
-DB_PATH = "data/campus_twin.db"
+from app.config import DB_PATH, MODELS_DIR
 
 LOOKBACK_STEPS = 30 * 24   # 30 days of hourly readings
 HORIZON_STEPS = 24         # predict next 24 hours

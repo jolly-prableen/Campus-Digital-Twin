@@ -1,0 +1,37 @@
+# Git
+.git
+.gitignore
+
+# Python
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+*.egg-info
+
+# IDE
+.vscode
+.idea
+*.swp
+
+# Data (large, mount as volume instead)
+data/campus_twin.db
+data/reports/
+
+# Models (mount as volume instead)
+models/*.pt
+models/*.npy
+models/*.json
+models/*.pkl
+
+# Docs
+*.md
+*.pdf
+
+# Docker
+Dockerfile
+docker-compose.yml
+.dockerignore
+
+# CI
+.github/

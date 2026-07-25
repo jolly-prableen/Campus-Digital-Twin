@@ -1,0 +1,44 @@
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+.Python
+*.egg-info/
+*.py.bak
+
+# Logs
+*.log
+api.log
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+
+# Environment secrets
+.env
+
+# Kafka/Docker local volumes
+kafka-data/
+zookeeper-data/
+
+# Data files (large/generated)
+data/campus_twin.db
+data/weather_cache/
+data/exports/
+data/reports/
+
+# Model files (large, retrainable)
+models/*.pt
+models/*.npy
+models/*.json
+models/*.pkl
+models/backup/
+models/retrain_log.json
+
+# Pytest
+.pytest_cache/

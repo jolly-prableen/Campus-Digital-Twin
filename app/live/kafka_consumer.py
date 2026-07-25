@@ -20,9 +20,10 @@ import logging
 
 import pandas as pd
 
-import load_to_db as db
-from live_anomaly import LiveAnomalyDetector
-from websocket_manager import manager
+import app.data.db as db
+from app.ml.live_anomaly import LiveAnomalyDetector
+from app.live.websocket_manager import manager
+from app.notifications import send_anomaly_email
 
 logger = logging.getLogger("kafka_consumer")
 
@@ -67,12 +68,21 @@ def _process_message(message_value, detector, main_event_loop):
             "type": "anomaly_alert",
             "data": result,
         })
+        send_anomaly_email(result)
         status["anomalies_detected"] += 1
         logger.warning(f"ANOMALY  {result['building_id']}/{result['meter_type']}  "
                         f"value={result['value']:.2f}  confidence={result['confidence']:.3f}")
 
     status["messages_processed"] += 1
     status["last_message_at"] = str(reading["timestamp"])
+
+    # Check if retraining is needed
+    try:
+        from app.retrain import increment_counter, check_and_retrain
+        increment_counter()
+        check_and_retrain()
+    except Exception as e:
+        logger.debug(f"Retrain check failed (non-critical): {e}")
 
 
 def _broadcast_threadsafe(main_event_loop, message):

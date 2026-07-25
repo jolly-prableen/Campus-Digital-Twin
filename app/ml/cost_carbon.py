@@ -21,13 +21,13 @@ hourly averages for one day").
 
 import pandas as pd
 
-from whatif import (
+from app.ml.whatif import (
     get_baseline_forecast,
     ELECTRICITY_TARIFF_INR_PER_KWH,
     GRID_EMISSION_FACTOR_KG_PER_KWH,
     VALID_BUILDINGS,
 )
-from lstm_common import load_series
+from app.ml.lstm_common import load_series
 
 # ---------------------------------------------------------------------
 # ASSUMPTIONS — editable, cite these in your report
@@ -81,6 +81,83 @@ def _pct_change(new_value, baseline_value):
     if baseline_value == 0:
         return None  # no meaningful baseline to compare against
     return round((new_value - baseline_value) / baseline_value * 100, 2)
+
+
+def _get_period_totals(building_id, meter_type, days, offset_days=0):
+    """Returns the total (sum of daily totals) for a `days`-day window, offset
+    backward by `offset_days` from the most recent data. offset_days=0 means
+    'the most recent `days` days'; offset_days=days means 'the `days` days
+    before that' — used for period-over-period comparison in the leaderboard.
+    Returns None if there isn't enough data for that window.
+    """
+    df = load_series(building_id, meter_type)
+    if df.empty:
+        return None
+
+    df = df.set_index("timestamp")
+    latest = df.index.max()
+    window_end = latest - pd.Timedelta(days=offset_days)
+    window_start = window_end - pd.Timedelta(days=days)
+
+    window = df[(df.index > window_start) & (df.index <= window_end)]
+    if window.empty:
+        return None
+
+    return float(window["value"].sum())
+
+
+def get_leaderboard(days=7):
+    """Ranks all buildings by improvement in electricity consumption:
+    comparing the most recent `days`-day period against the `days`-day
+    period immediately before it. Most-improved (largest % reduction)
+    ranks #1 — this is fair across differently-sized buildings, since each
+    building is only compared against its own recent history, not against
+    other buildings' absolute usage.
+    """
+    rows = []
+    for building_id in VALID_BUILDINGS:
+        recent_kwh = _get_period_totals(building_id, "electricity_kwh", days, offset_days=0)
+        previous_kwh = _get_period_totals(building_id, "electricity_kwh", days, offset_days=days)
+
+        if recent_kwh is None:
+            rows.append({
+                "building_id": building_id,
+                "status": "no_data",
+                "period_kwh": None,
+                "period_co2_kg": None,
+                "change_pct": None,
+            })
+            continue
+
+        change_pct = _pct_change(recent_kwh, previous_kwh) if previous_kwh else None
+
+        rows.append({
+            "building_id": building_id,
+            "status": "ok",
+            "period_kwh": round(recent_kwh, 2),
+            "period_co2_kg": round(recent_kwh * GRID_EMISSION_FACTOR_KG_PER_KWH, 2),
+            "change_pct": change_pct,  # negative = improved (used less than before)
+        })
+
+    # Rank: buildings with real comparison data first, sorted by change_pct
+    # ascending (most negative = most improved = rank 1). Buildings with no
+    # baseline to compare against go to the bottom, unranked.
+    rankable = [r for r in rows if r["change_pct"] is not None]
+    unrankable = [r for r in rows if r["change_pct"] is None]
+
+    rankable.sort(key=lambda r: r["change_pct"])
+    for i, row in enumerate(rankable, start=1):
+        row["rank"] = i
+        row["trend"] = "improving" if row["change_pct"] < 0 else "worsening"
+
+    for row in unrankable:
+        row["rank"] = None
+        row["trend"] = "insufficient_data"
+
+    return {
+        "period_days": days,
+        "leaderboard": rankable + unrankable,
+    }
 
 
 # ---------------------------------------------------------------------
