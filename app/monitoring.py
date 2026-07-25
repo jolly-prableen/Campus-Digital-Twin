@@ -161,7 +161,7 @@ def check_health():
 
     # Kafka
     try:
-        import app.live.kafka_consumer
+        from app.live import kafka_consumer
         checks["kafka"] = {
             "status": "healthy" if kafka_consumer.status.get("connected") else "degraded",
             **kafka_consumer.status,
