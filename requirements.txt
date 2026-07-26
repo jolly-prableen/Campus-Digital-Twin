@@ -4,6 +4,7 @@ torch
 xgboost
 scikit-learn
 fastapi
+httpx2
 uvicorn[standard]
 kafka-python
 websockets
