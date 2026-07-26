@@ -34,6 +34,7 @@ data/reports/
 
 # Model files (large, retrainable)
 models/*.pt
+!models/campus_gnn.pt
 models/*.npy
 models/*.json
 models/*.pkl
