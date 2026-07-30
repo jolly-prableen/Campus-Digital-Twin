@@ -10,6 +10,23 @@ Usage:
 
 import os
 
+
+def _get_bool(name: str, default: bool) -> bool:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _get_int(name: str, default: int) -> int:
+    value = os.getenv(name)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError:
+        return default
+
 # ---------------------------------------------------------------------
 # Project paths (relative to project root)
 # ---------------------------------------------------------------------
@@ -146,23 +163,32 @@ RETRAIN_RL_EPISODES = 200
 # ---------------------------------------------------------------------
 # Auth
 # ---------------------------------------------------------------------
-JWT_SECRET = "campus-digital-twin-secret-change-in-production"
-JWT_ALGORITHM = "HS256"
-JWT_EXPIRY_HOURS = 24
+JWT_SECRET = os.getenv("JWT_SECRET", "campus-digital-twin-secret-change-in-production")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_EXPIRY_HOURS = _get_int("JWT_EXPIRY_HOURS", 24)
 
 USERS = {
-    "admin": {"password": "admin123", "role": "admin", "name": "Administrator"},
-    "student": {"password": "student123", "role": "student", "name": "Student User"},
+    "admin": {
+        "password": os.getenv("ADMIN_PASSWORD", "admin123"),
+        "role": "admin",
+        "name": os.getenv("ADMIN_NAME", "Administrator"),
+    },
+    "student": {
+        "password": os.getenv("STUDENT_PASSWORD", "student123"),
+        "role": "student",
+        "name": os.getenv("STUDENT_NAME", "Student User"),
+    },
 }
 
 # ---------------------------------------------------------------------
 # Notifications
 # ---------------------------------------------------------------------
-ENABLE_NOTIFICATIONS = False
-SMTP_SERVER = "smtp.gmail.com"
-SMTP_PORT = 587
-ALERT_EMAIL_FROM = "campus-twin@example.com"
-ALERT_EMAIL_TO = "admin@vit.ac.in"
+ENABLE_NOTIFICATIONS = _get_bool("ENABLE_NOTIFICATIONS", False)
+SMTP_SERVER = os.getenv("SMTP_SERVER", "smtp.gmail.com")
+SMTP_PORT = _get_int("SMTP_PORT", 587)
+ALERT_EMAIL_FROM = os.getenv("ALERT_EMAIL_FROM", "campus-twin@example.com")
+ALERT_EMAIL_PASSWORD = os.getenv("ALERT_EMAIL_PASSWORD", "")
+ALERT_EMAIL_TO = os.getenv("ALERT_EMAIL_TO", "admin@vit.ac.in")
 
 # ---------------------------------------------------------------------
 # Weather cache

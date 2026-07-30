@@ -23,12 +23,12 @@ Usage:
         return {"hello": user.name}
 """
 
-import os
 import time
 import hashlib
-import secrets
 from dataclasses import dataclass
 from typing import Optional
+
+from app.config import JWT_SECRET, JWT_ALGORITHM, JWT_EXPIRY_HOURS, USERS as CONFIG_USERS
 
 try:
     import jwt
@@ -36,26 +36,15 @@ except ImportError:
     jwt = None
 
 # ---------------------------------------------------------------------
-# Configuration
-# ---------------------------------------------------------------------
-JWT_SECRET = os.environ.get("JWT_SECRET", "campus-twin-dev-secret-change-in-prod")
-JWT_ALGORITHM = "HS256"
-JWT_EXPIRY_HOURS = 24
-
-# ---------------------------------------------------------------------
 # User Store (hardcoded for MVP)
 # ---------------------------------------------------------------------
 USERS = {
-    "admin": {
-        "password_hash": hashlib.sha256("admin123".encode()).hexdigest(),
-        "role": "admin",
-        "name": "Campus Admin",
-    },
-    "student": {
-        "password_hash": hashlib.sha256("student123".encode()).hexdigest(),
-        "role": "student",
-        "name": "Campus Student",
-    },
+    username: {
+        "password_hash": hashlib.sha256(info["password"].encode()).hexdigest(),
+        "role": info["role"],
+        "name": info["name"],
+    }
+    for username, info in CONFIG_USERS.items()
 }
 
 

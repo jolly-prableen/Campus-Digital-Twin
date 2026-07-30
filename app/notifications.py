@@ -19,21 +19,23 @@ import logging
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
+from app.config import (
+    ENABLE_NOTIFICATIONS,
+    SMTP_SERVER,
+    SMTP_PORT,
+    ALERT_EMAIL_FROM,
+    ALERT_EMAIL_PASSWORD,
+    ALERT_EMAIL_TO,
+)
+
 logger = logging.getLogger("notifications")
 
 # ---------------------------------------------------------------------
-# CONFIG — edit these before enabling
+# CONFIG — sourced from app.config / environment variables
 # ---------------------------------------------------------------------
-ENABLE_NOTIFICATIONS = False           # Set True to enable email alerts
-
-SMTP_SERVER = "smtp.gmail.com"         # Gmail SMTP server
-SMTP_PORT = 587                        # TLS port
-SENDER_EMAIL = "campus.twin.alerts@gmail.com"   # placeholder — replace with real
-SENDER_PASSWORD = "your_app_password"           # placeholder — use Gmail App Password
-
-RECIPIENT_EMAILS = [
-    "facility@vit.ac.in",              # placeholder — replace with real
-]
+SENDER_EMAIL = ALERT_EMAIL_FROM
+SENDER_PASSWORD = ALERT_EMAIL_PASSWORD
+RECIPIENT_EMAILS = [email.strip() for email in ALERT_EMAIL_TO.split(",") if email.strip()]
 
 
 # ---------------------------------------------------------------------

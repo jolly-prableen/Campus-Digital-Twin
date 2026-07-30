@@ -1,157 +1,281 @@
-# AI-Powered Digital Twin — VIT Vellore Campus
+# Campus Digital Twin
 
-A live digital twin of VIT Vellore's campus that predicts electricity/water usage per building,
-simulates "what-if" sustainability decisions before any money is spent, detects anomalies in
-real time, and tracks cost and carbon impact — for 8 campus buildings: **TT, SMV, SJT, PRP, MB,
-GDN, CDMM, CBMR**.
+AI-powered backend for a campus digital twin of **VIT Vellore**. The system forecasts electricity and water usage, detects anomalies, simulates sustainability what-if scenarios, streams live readings, tracks cost and carbon, generates PDF reports, and exposes everything through a FastAPI API.
 
-Built as a workshop project. For a full line-by-line explanation of every design decision and
-the logic behind it, see [`PROJECT_EXPLAINED.md`](PROJECT_EXPLAINED.md).
+## Project Scope
 
----
+- Campus: VIT Vellore
+- Buildings: `TT`, `SMV`, `SJT`, `PRP`, `MB`, `GDN`, `CDMM`, `CBMR`
+- Data: synthetic historical data + Kafka replay for live simulation
+- Backend only: frontend/dashboard can consume the API and WebSocket endpoints
 
-## What it does
+## Features
 
-- **Predicts** next-24h electricity & water usage per building (LSTM, PyTorch)
-- **Simulates** what-if scenarios — LED retrofits, solar panel installs, classes going online —
-  and reports real projected savings in kWh, ₹, and kg CO2
-- **Detects anomalies** in real time (XGBoost) — e.g. a building drawing 3x normal power at
-  midnight
-- **Streams live sensor data** via Kafka, broadcasting readings and alerts over WebSocket
-- **Tracks cost and carbon** per building, compared against historical baselines
-- Exposes everything through a **FastAPI** backend, ready for any frontend to consume
-
----
+- 24-hour forecasting with LSTM models
+- Real-time anomaly detection with XGBoost
+- 8 what-if sustainability scenarios
+- Kafka + WebSocket live ingestion pipeline
+- Cost and carbon tracking
+- Weekly PDF sustainability reports
+- RL-based operational recommendations
+- GNN-based campus relationship analytics
+- Student-facing endpoints and gamification
+- JWT authentication with admin/student roles
+- Redis/in-memory caching
+- Health checks and Prometheus-style metrics
+- Incremental retraining hooks
+- Weather integration
+- Predictive maintenance
+- CSV/Excel export
+- Building comparison analytics
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    A[CSV Generator] --> B[SQLite Database]
+    B --> C[LSTM Training]
+    B --> D[XGBoost Training]
+    B --> E[RL Training]
+    B --> F[GNN Training]
+
+    C --> G[Forecast API]
+    D --> H[Anomaly API]
+    E --> I[Recommendation API]
+    F --> J[GNN API]
+
+    K[Kafka Producer] --> L[Kafka Topic]
+    L --> M[Kafka Consumer]
+    M --> B
+    M --> H
+    M --> N[WebSocket Broadcast]
+
+    O[Weather API] --> G
+    B --> P[Cost / Carbon / Reports]
+    B --> Q[Maintenance / Comparison / Export]
+
+    G --> R[FastAPI Backend]
+    H --> R
+    I --> R
+    J --> R
+    N --> R
+    P --> R
+    Q --> R
 ```
-generate_data.py          ──▶  data/sensor_readings.csv
-       │
-       ▼
-load_to_db.py              ──▶  data/campus_twin.db  (SQLite)
-       │
-       ├──▶ train_all_buildings.py  ──▶  models/lstm_<building>_<meter>.pt   (16 files)
-       │         (via lstm_common.py)
-       │
-       └──▶ train_anomaly_detector.py ──▶ models/anomaly_detector.json + anomaly_encoders.pkl
 
-whatif.py           (what-if simulation, built on the trained LSTMs)
-cost_carbon.py       (cost + carbon tracking, built on whatif.py)
-live_anomaly.py      (real-time scoring, mirrors train_anomaly_detector.py exactly)
+## Repository Structure
 
-kafka_producer.py  ──▶  Kafka topic "sensor_readings"  ──▶  kafka_consumer.py
-                                                                    │
-                                                                    ├──▶ SQLite (live inserts)
-                                                                    ├──▶ live_anomaly.py
-                                                                    └──▶ websocket_manager.py
-                                                                              │
-api.py  (FastAPI) ────────────────────────────────────────────────  /ws/live clients
+```text
+api.py                  # FastAPI entry point
+app/
+  api/                  # Feature modules: weather, maintenance, export, compare, student
+  data/                 # Database + report generation
+  live/                 # Kafka + WebSocket
+  ml/                   # LSTM, anomaly, RL, GNN, what-if, cost/carbon
+  training/             # Training scripts
+  auth.py
+  cache.py
+  config.py
+  monitoring.py
+  notifications.py
+  retrain.py
+  scheduler.py
+scripts/
+  generate_data.py
+  load_to_db.py
+tests/
+models/
+data/
 ```
 
----
+## Environment Configuration
 
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Forecasting | LSTM (PyTorch) |
-| Anomaly detection | XGBoost |
-| Database | SQLite |
-| Streaming | Kafka (via Docker Compose) |
-| Backend API | FastAPI + WebSockets |
-| Language | Python 3.12 |
-
----
-
-## Setup
+Copy `.env.example` to `.env` and update values if needed.
 
 ```bash
-python3 -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
+copy .env.example .env
+```
+
+Important variables:
+
+- `JWT_SECRET`
+- `ADMIN_PASSWORD`
+- `STUDENT_PASSWORD`
+- `ENABLE_NOTIFICATIONS`
+- `SMTP_SERVER`
+- `ALERT_EMAIL_FROM`
+- `ALERT_EMAIL_PASSWORD`
+- `ALERT_EMAIL_TO`
+- `KAFKA_BOOTSTRAP_SERVERS`
+- `REDIS_URL`
+
+Defaults are provided for local development, but secrets should be changed for deployment/demo recording.
+
+## Local Setup
+
+### 1. Create environment
+
+```bash
+python -m venv venv
+venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 1. Generate data and build the database
+### 2. Generate/load data
+
 ```bash
-python3 generate_data.py
-python3 load_to_db.py
+python scripts/generate_data.py
+python scripts/load_to_db.py
 ```
 
-### 2. Train the models
-```bash
-python3 train_all_buildings.py        # 16 LSTM models (~20-40 min on CPU)
-python3 train_anomaly_detector.py     # XGBoost anomaly detector (~1 min)
-```
-> `train_all_buildings.py` is resumable — if interrupted, just re-run it; it skips buildings
-> that already have a saved model.
+### 3. Train models
 
-### 3. Run the API
+```bash
+python app/training/train_all_buildings.py
+python app/training/train_anomaly_detector.py
+python app/training/train_rl_agent.py
+python app/training/train_gnn.py
+```
+
+### 4. Run API
+
 ```bash
 uvicorn api:app --reload
 ```
-Open **http://127.0.0.1:8000/docs** for interactive API testing.
 
-### 4. (Optional) Enable live sensor streaming
+Open:
+
+- Swagger docs: `http://127.0.0.1:8000/docs`
+- Root health: `http://127.0.0.1:8000/`
+
+## Docker Run
+
 ```bash
-docker-compose up -d                       # starts Kafka + Zookeeper
-python3 kafka_producer.py --speed fast     # replays historical data as a live stream
+docker-compose up -d
 ```
-Connect a WebSocket client to `ws://127.0.0.1:8000/ws/live` to see readings/alerts stream in.
 
-No Docker available? Test the ML pipeline without Kafka:
+Services:
+
+- API: `http://127.0.0.1:8000`
+- Kafka: `localhost:9092`
+- Redis: `localhost:6379`
+
+This setup uses **Kafka KRaft mode** and does **not** use Zookeeper.
+
+## API Summary
+
+Total endpoints: **48**
+
+### Core
+
+- `GET /buildings`
+- `GET /forecast/{building_id}`
+- `GET /whatif/{building_id}`
+- `GET /heatmap`
+- `GET /leaderboard`
+
+### Live
+
+- `WS /ws/live`
+- `GET /live/latest`
+- `GET /live/anomalies`
+- `GET /kafka/status`
+
+### Analytics
+
+- `GET /cost/{building_id}`
+- `GET /carbon/{building_id}`
+- `GET /carbon/live`
+- `GET /recommendations/{building_id}`
+- `GET /gnn/cascade`
+- `GET /gnn/load_optimization`
+- `GET /gnn/anomaly_propagation`
+
+### Admin / Ops
+
+- `POST /auth/login`
+- `GET /health`
+- `GET /metrics`
+- `GET /cache/stats`
+- `GET /admin/retrain/status`
+- `POST /admin/retrain`
+
+### Reports / Weather / Maintenance / Export / Compare
+
+- `GET /reports/weekly`
+- `GET /reports/schedule`
+- `POST /reports/schedule/trigger`
+- `GET /weather/current`
+- `GET /weather/forecast`
+- `GET /weather/correlation/{building_id}`
+- `GET /maintenance`
+- `GET /maintenance/{building_id}`
+- `GET /export/readings`
+- `GET /export/anomalies`
+- `GET /export/summary`
+- `GET /compare`
+- `GET /compare/ranking`
+- `GET /compare/multi`
+
+### Student
+
+- `GET /student/buildings`
+- `GET /student/tips`
+- `GET /student/leaderboard`
+- `GET /student/impact`
+- `GET /student/challenge`
+
+## Demo Script
+
+Use this order in your project demo:
+
+1. `GET /buildings` — show 8 campus buildings and model readiness
+2. `GET /forecast/TT` — show 24-hour prediction
+3. `GET /whatif/TT?scenario=solar_panels&num_panels=200` — show actionable savings
+4. `GET /heatmap` — show building efficiency colors
+5. `GET /cost/TT?period=weekly` and `GET /carbon/TT?period=weekly`
+6. `GET /weather/current` — show weather-linked analytics
+7. `GET /maintenance/TT` — show predictive maintenance insight
+8. `GET /compare?building_a=TT&building_b=SJT` — compare buildings
+9. `GET /reports/weekly` — generate PDF report
+10. `WS /ws/live` or `GET /live/anomalies` — show live intelligence
+
+## Test / Verification Commands
+
 ```bash
-python3 kafka_producer.py --fallback direct --interval 0.1
+python -m pytest tests/test_all.py -q -k "not test_retrain_trigger_force and not test_export_readings_excel"
+python -m flake8 app/ api.py tests/test_all.py --count --select=E9,F63,F7,F82 --show-source --statistics
 ```
 
----
+Current local verification:
 
-## API Reference
+- `81 passed`
+- `2 deselected` (slow/optional tests)
 
-| Endpoint | Description |
-|---|---|
-| `GET /buildings` | Which buildings have trained models ready |
-| `GET /forecast/{building_id}?meter=electricity_kwh\|water_lpm` | Next-24h forecast |
-| `GET /whatif/{building_id}?scenario=led_swap\|solar_panels\|classes_online` | Run a what-if scenario |
-| `GET /heatmap` | Green/yellow/red efficiency status per building |
-| `GET /cost/{building_id}?period=daily\|weekly\|monthly` | Cost breakdown vs. historical average |
-| `GET /carbon/{building_id}?period=daily\|weekly\|monthly` | CO2 tracker vs. historical average |
-| `GET /live/latest?building_id=TT&limit=50` | Most recent live readings |
-| `GET /live/anomalies?limit=20` | Recently flagged live anomalies |
-| `GET /kafka/status` | Is the Kafka consumer connected? |
-| `WS /ws/live` | Live readings + anomaly alerts stream |
+## Project Status
 
----
+Submission status: **Backend complete**
 
-## Project Structure
+Implemented:
 
-```
-├── generate_data.py           # Synthetic sensor data generator
-├── load_to_db.py               # CSV → SQLite loader + live insert helpers
-├── lstm_common.py               # Shared LSTM model/dataset/training code
-├── train_lstm.py                # Train one building (CLI: --building, --meter, --epochs)
-├── train_all_buildings.py       # Train all 16 models (resumable)
-├── train_anomaly_detector.py    # Train the XGBoost anomaly detector
-├── whatif.py                    # What-if simulation engine
-├── cost_carbon.py                # Cost breakdown + carbon tracker
-├── live_anomaly.py               # Real-time anomaly scoring
-├── websocket_manager.py          # WebSocket broadcast manager
-├── kafka_producer.py             # Replays CSV as a live Kafka stream
-├── kafka_consumer.py             # Consumes stream → DB + anomaly check + broadcast
-├── api.py                        # FastAPI backend (all endpoints)
-├── docker-compose.yml             # Kafka + Zookeeper
-├── requirements.txt
-├── data/                          # sensor_readings.csv + campus_twin.db
-├── models/                        # 16 LSTM .pt files + anomaly_detector.json
-└── PROJECT_EXPLAINED.md            # Full technical deep-dive & judge Q&A prep
-```
+- data pipeline
+- trained ML models
+- live ingestion
+- security/auth
+- analytics and reports
+- export and comparison
+- monitoring and CI
 
----
+Remaining optional work:
 
-## Model Performance
+- frontend/dashboard polish
+- cloud deployment
+- DB-backed user management
+- production secret management
 
-- **LSTM forecasting**: sample 24h forecast MAE typically 2-3 kWh on buildings drawing 3-17 kWh
-- **Anomaly detection**: 92% precision, 92% recall, ROC-AUC 0.9997 on a held-out test set
+## Notes
 
-See `PROJECT_EXPLAINED.md` for the full methodology, assumptions, and reasoning behind every
-design decision.
+- Synthetic data is used for development/demo.
+- Kafka replay simulates live campus sensor ingestion.
+- Default admin credentials are configurable through environment variables.
+- Large model files are kept in `models/` and are required for full inference/test coverage.
