@@ -36,6 +36,7 @@ data/reports/
 models/*.pt
 !models/campus_gnn.pt
 models/*.npy
+!models/q_table_*.npy
 models/*.json
 models/*.pkl
 models/backup/
